@@ -1,4 +1,5 @@
 ---
+import type { MarkdownHeading } from 'astro';
 import type { CollectionEntry } from 'astro:content';
 import BaseLayout from './BaseLayout.astro';
 
@@ -9,6 +10,7 @@ interface Props {
   image?: string;
   relatedNotes?: CollectionEntry<'notes'>[];
   relatedProject?: CollectionEntry<'projects'>;
+  headings?: MarkdownHeading[];
 }
 
 const {
@@ -18,7 +20,11 @@ const {
   image,
   relatedNotes = [],
   relatedProject,
+  headings = [],
 } = Astro.props;
+
+const tocHeadings = headings.filter((heading) => heading.depth === 2);
+const showToc = tocHeadings.length >= 2;
 
 const formattedDate = date.toISOString().slice(0, 10);
 const isProject = Astro.url.pathname.startsWith('/projects');
@@ -33,8 +39,26 @@ const backText = isProject ? '← Projects 목록' : '← Notes 목록';
       <h1>{title}</h1>
       <p>{description}</p>
     </header>
-    <div class="entry-body">
-      <slot />
+    <div class="entry-content">
+      {showToc && (
+        <aside class="entry-toc-wrap">
+          <nav class="entry-toc" aria-label="목차">
+            <p class="entry-toc-title">목차</p>
+            <ul>
+              {tocHeadings.map((heading) => (
+                <li>
+                  <a href={`#${heading.slug}`} data-toc-link={heading.slug}>
+                    {heading.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+      )}
+      <div class="entry-body">
+        <slot />
+      </div>
     </div>
     {relatedNotes.length > 0 && (
       <section class="related-section">
@@ -63,4 +87,69 @@ const backText = isProject ? '← Projects 목록' : '← Notes 목록';
       <a href={backLink}>{backText}</a>
     </footer>
   </article>
+  {showToc && (
+    <script>
+      const links = Array.from(
+        document.querySelectorAll<HTMLAnchorElement>('.entry-toc a[data-toc-link]')
+      );
+      if (links.length > 0) {
+        const items = links
+          .map((link) => {
+            const slug = link.dataset.tocLink;
+            const target = slug ? document.getElementById(slug) : null;
+            return slug && target ? { slug, link, target } : null;
+          })
+          .filter((item): item is { slug: string; link: HTMLAnchorElement; target: HTMLElement } => item !== null);
+
+        const setActive = (activeSlug: string) => {
+          for (const item of items) {
+            const isMatch = item.slug === activeSlug;
+            item.link.classList.toggle('is-active', isMatch);
+            if (isMatch) {
+              item.link.setAttribute('aria-current', 'location');
+            } else {
+              item.link.removeAttribute('aria-current');
+            }
+          }
+        };
+
+        const update = () => {
+          if (items.length === 0) return;
+
+          const atBottom =
+            window.scrollY + window.innerHeight >=
+            document.documentElement.scrollHeight - 4;
+          if (atBottom) {
+            setActive(items[items.length - 1].slug);
+            return;
+          }
+
+          let active = items[0].slug;
+          for (const item of items) {
+            if (item.target.getBoundingClientRect().top <= 120) {
+              active = item.slug;
+            } else {
+              break;
+            }
+          }
+          setActive(active);
+        };
+
+        let ticking = false;
+        const scheduleUpdate = () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(() => {
+            ticking = false;
+            update();
+          });
+        };
+
+        window.addEventListener('scroll', scheduleUpdate, { passive: true });
+        window.addEventListener('resize', scheduleUpdate, { passive: true });
+        window.addEventListener('hashchange', update);
+        update();
+      }
+    </script>
+  )}
 </BaseLayout>

@@ -24,7 +24,7 @@ interface Props {
 }
 
 const { entry, relatedNotes } = Astro.props;
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
 ---
 
 <EntryLayout
@@ -33,6 +33,7 @@ const { Content } = await render(entry);
   date={entry.data.date}
   image={entry.data.thumbnail}
   relatedNotes={relatedNotes}
+  headings={headings}
 >
   <Content />
 </EntryLayout>
